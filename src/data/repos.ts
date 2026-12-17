@@ -91,6 +91,10 @@ export const META = {
   onboarding: 'onboarding',
   backupReminderSnoozedAt: 'backupReminderSnoozedAt',
   cheatSheets: 'cheatSheets',
+  /** Vocabulary flashcard chapters and their words (synced). */
+  vocabBook: 'vocabBook',
+  /** Where each vocabulary practice stopped, per chapter and direction (this device). */
+  vocabProgress: 'vocabProgress',
   /** Automatic full backup taken on this device just before the v3 exercise migration. */
   backupBeforeV3: 'backup:before-v3',
   backupBeforeDistractorRepair: 'backup:before-distractor-repair',

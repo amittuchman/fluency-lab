@@ -7,6 +7,7 @@ import { parseImport } from '../domain/parser'
 import { emptyFsrs } from '../domain/scheduler'
 import { isActiveCard, newCard } from '../domain/templates'
 import type { Card, Note, NoteContent } from '../domain/types'
+import { addEntry, createChapter, getBook, getProgress, markAndSave, startPractice } from '../data/vocab'
 import { SyncEngine } from './engine'
 import { addUser, asUser, createTestDatabase } from './testing/pgSupabase'
 import { PgRemote } from './testing/pgRemote'
@@ -417,6 +418,28 @@ describe('sync between two devices', () => {
       for (const d of [a, b]) expect(await d.repos.cards.all()).toEqual(cards)
       expect(new Set([...(await a.repos.notes.all()), ...(await b.repos.notes.all())].map((n) => n.packageId)).size).toBe(1)
     })
+  })
+
+  it('vocabulary chapters sync to the other device; practice progress stays on its own device', async () => {
+    const a = await device()
+    const b = await device()
+    const id = (await createChapter(a.repos, 'Travel'))!
+    await addEntry(a.repos, id, 'give up', 'לוותר')
+    await addEntry(a.repos, id, 'trade-off', 'פשרה')
+    await startPractice(a.repos, id, 'he-en')
+    await markAndSave(a.repos, id, 'he-en', false)
+    await a.engine.sync()
+    await b.engine.sync()
+    const book = await getBook(b.repos)
+    expect(book.chapters.map((c) => [c.name, c.entries.map((e) => e.en)])).toEqual([['Travel', ['give up', 'trade-off']]])
+    expect(await getProgress(b.repos)).toEqual({})
+    expect(Object.keys(await getProgress(a.repos))).toHaveLength(1)
+
+    // A word added on the second device reaches the first.
+    await addEntry(b.repos, id, 'reluctant', 'מסויג')
+    await b.engine.sync()
+    await a.engine.sync()
+    expect((await getBook(a.repos)).chapters[0]!.entries.map((e) => e.en)).toEqual(['give up', 'trade-off', 'reluctant'])
   })
 
   it("accounts are isolated: another user's device sees none of it", async () => {

@@ -48,6 +48,15 @@ Each item is one card. FSRS decides *when* it comes back; the item's **level** d
 - Typed answers forgive small typos (and say so), never a grammar change or the word the exercise is about.
   The answer and the rule are shown after every attempt.
 
+### Vocabulary cards
+
+**Vocabulary cards** (in the menu) are Quizlet-style flashcards, separate from the scheduled items above. Make a chapter, add English words or phrases with their Hebrew by hand (edit and delete any time), then pick a chapter and a direction (Hebrew → English or English → Hebrew).
+
+- One card at a time: tap it (or `Space`) to see the translation, then **Knew it** (`2`) or **Didn't know** (`1`).
+- Round 1 shows every card. Each next round opens by itself with only the cards you marked *Didn't know* in the round before; a card you knew is out. It ends when a whole round is known.
+- Progress is saved on every answer, per chapter and per direction: leave, refresh or close the app and continue from the same card, even in a repeat round. Choosing a practice you left open asks: continue or start over.
+- Chapters and words sync between devices and are in backups; where you stopped stays on the device (and is in backups).
+
 ### Keys
 
 | Key | In a session |

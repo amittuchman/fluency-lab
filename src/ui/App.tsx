@@ -29,6 +29,9 @@ const Stats = lazy(() => import('./screens/Stats').then((m) => ({ default: m.Sta
 const Speak = lazy(() => import('./screens/Speak').then((m) => ({ default: m.Speak })))
 const TenseLab = lazy(() => import('./screens/TenseLab').then((m) => ({ default: m.TenseLab })))
 const Trash = lazy(() => import('./screens/Trash').then((m) => ({ default: m.Trash })))
+const Vocab = lazy(() => import('./screens/Vocab').then((m) => ({ default: m.Vocab })))
+const VocabPractice = lazy(() => import('./screens/VocabPractice').then((m) => ({ default: m.VocabPractice })))
+const VocabWords = lazy(() => import('./screens/VocabWords').then((m) => ({ default: m.VocabWords })))
 const WeakSpots = lazy(() => import('./screens/WeakSpots').then((m) => ({ default: m.WeakSpots })))
 
 const NAV: Array<{ to: string; label: string; mobile?: boolean; needsSpeech?: boolean }> = [
@@ -37,6 +40,7 @@ const NAV: Array<{ to: string; label: string; mobile?: boolean; needsSpeech?: bo
   { to: '/add', label: 'Add', mobile: true },
   { to: '/library', label: 'Library', mobile: true },
   { to: '/packages', label: 'Packages' },
+  { to: '/vocab', label: 'Vocabulary cards' },
   { to: '/tenses', label: 'Tense Lab' },
   { to: '/speak', label: 'Speak', needsSpeech: true },
   { to: '/quiz', label: 'Quiz' },
@@ -101,6 +105,9 @@ export function App() {
               <Route path="/help/format" element={<FormatHelp />} />
               <Route path="/library" element={<Library />} />
               <Route path="/packages" element={<Packages />} />
+              <Route path="/vocab" element={<Vocab />} />
+              <Route path="/vocab/:id" element={<VocabWords />} />
+              <Route path="/vocab/:id/practice/:dir" element={<VocabPractice />} />
               <Route path="/tenses" element={<TenseLab />} />
               <Route path="/speak" element={<Speak />} />
               <Route path="/quiz" element={<Quiz />} />
