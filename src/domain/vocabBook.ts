@@ -103,3 +103,80 @@ export function cleanPair(en: string, he: string): { en: string; he: string } | 
   const h = he.trim().replace(/\s+/g, ' ')
   return e && h ? { en: e, he: h } : null
 }
+
+// ---------------- bulk import ----------------
+
+/** A pair from a pasted list, with the line it came from (1-based, counting blank lines). */
+export interface BulkPair {
+  line: number
+  en: string
+  he: string
+}
+
+/**
+ * The separator is a dash with a space on each side, so "self-confidence" stays whole. A hyphen, en dash or
+ * em dash (phone keyboards often turn " - " into " – ") works; the first one on the line splits it.
+ */
+const SEPARATOR = /\s[-–—]\s/
+
+/** Read a pasted list: one pair per line, "English - Hebrew". Blank lines are ignored; bad lines are reported by number. */
+export function parseBulk(text: string): { pairs: BulkPair[]; invalid: number[] } {
+  const pairs: BulkPair[] = []
+  const invalid: number[] = []
+  text.split(/\r\n|\r|\n/).forEach((raw, i) => {
+    // A list copied from a bulleted note starts with "* " or "• ".
+    const line = raw.replace(/^\s*[*•]\s+/, '').trim()
+    if (!line) return
+    const m = SEPARATOR.exec(line)
+    const pair = m ? cleanPair(line.slice(0, m.index), line.slice(m.index + m[0].length)) : null
+    if (pair) pairs.push({ line: i + 1, ...pair })
+    else invalid.push(i + 1)
+  })
+  return { pairs, invalid }
+}
+
+/** Two pairs are the same when the English matches (ignoring case) and the Hebrew matches. */
+export function pairKey(en: string, he: string): string {
+  return `${en.normalize('NFC').toLowerCase()}\u0000${he.normalize('NFC')}`
+}
+
+export interface BulkPlan {
+  /** Pairs to add, in list order. */
+  add: BulkPair[]
+  /** Already in this chapter. */
+  inChapter: BulkPair[]
+  /** Already in another chapter: a pair lives in one chapter only. */
+  inOtherChapter: BulkPair[]
+  /** Listed again further up in the pasted list. */
+  repeated: BulkPair[]
+}
+
+/** Decide what a list adds to a chapter: only pairs that exist nowhere in the vocabulary yet, each once. */
+export function planBulk(pairs: readonly BulkPair[], book: VocabBook, chapterId: string): BulkPlan {
+  const here = new Set<string>()
+  const elsewhere = new Set<string>()
+  for (const c of book.chapters) for (const e of c.entries) (c.id === chapterId ? here : elsewhere).add(pairKey(e.en, e.he))
+  const plan: BulkPlan = { add: [], inChapter: [], inOtherChapter: [], repeated: [] }
+  const seen = new Set<string>()
+  for (const p of pairs) {
+    const key = pairKey(p.en, p.he)
+    if (here.has(key)) plan.inChapter.push(p)
+    else if (elsewhere.has(key)) plan.inOtherChapter.push(p)
+    else if (seen.has(key)) plan.repeated.push(p)
+    else {
+      seen.add(key)
+      plan.add.push(p)
+    }
+  }
+  return plan
+}
+
+/** Where a pair already lives, if anywhere (for adding one word by hand). */
+export function findPair(book: VocabBook, en: string, he: string): { chapter: VocabChapter; entry: VocabEntry } | undefined {
+  const key = pairKey(en, he)
+  for (const chapter of book.chapters) {
+    const entry = chapter.entries.find((e) => pairKey(e.en, e.he) === key)
+    if (entry) return { chapter, entry }
+  }
+  return undefined
+}

@@ -1,4 +1,4 @@
-import { cleanPair, EMPTY_BOOK, markCard, progressKey, reconcileRun, startRun, type Direction, type Run, type VocabBook, type VocabChapter, type VocabEntry, type VocabProgress } from '../domain/vocabBook'
+import { cleanPair, EMPTY_BOOK, findPair, markCard, planBulk, type BulkPair, type BulkPlan, progressKey, reconcileRun, startRun, type Direction, type Run, type VocabBook, type VocabChapter, type VocabEntry, type VocabProgress } from '../domain/vocabBook'
 import { newId } from '../domain/util'
 import { META, type Repos } from './repos'
 
@@ -53,13 +53,44 @@ export async function deleteChapter(repos: Repos, id: string): Promise<void> {
   await updateProgress(repos, (p) => Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith(`${id}|`))))
 }
 
-/** Add a word or phrase with its Hebrew. Returns false if either side is empty. */
-export async function addEntry(repos: Repos, chapterId: string, en: string, he: string): Promise<boolean> {
+/**
+ * Add a word or phrase with its Hebrew. A pair lives in one chapter only: if it exists anywhere already it is
+ * not added again ('duplicate', with the chapter it is in).
+ */
+export async function addEntry(
+  repos: Repos,
+  chapterId: string,
+  en: string,
+  he: string,
+): Promise<{ result: 'added' } | { result: 'invalid' } | { result: 'duplicate'; chapterName: string }> {
   const pair = cleanPair(en, he)
-  if (!pair) return false
-  const entry: VocabEntry = { id: newId(), ...pair }
-  await updateBook(repos, (b) => editChapter(b, chapterId, (c) => ({ ...c, entries: [...c.entries, entry] })))
-  return true
+  if (!pair) return { result: 'invalid' }
+  let outcome: Awaited<ReturnType<typeof addEntry>> = { result: 'added' }
+  await updateBook(repos, (b) => {
+    const found = findPair(b, pair.en, pair.he)
+    if (found) {
+      outcome = { result: 'duplicate', chapterName: found.chapter.name }
+      return b
+    }
+    const entry: VocabEntry = { id: newId(), ...pair }
+    return editChapter(b, chapterId, (c) => ({ ...c, entries: [...c.entries, entry] }))
+  })
+  return outcome
+}
+
+/**
+ * Add a pasted list to a chapter in one save (one write, so it syncs like any other change). Pairs that already
+ * exist in any chapter, or repeat in the list, are skipped. The plan is made on the latest saved vocabulary.
+ */
+export async function addEntries(repos: Repos, chapterId: string, pairs: readonly BulkPair[]): Promise<BulkPlan> {
+  let plan: BulkPlan = { add: [], inChapter: [], inOtherChapter: [], repeated: [] }
+  await updateBook(repos, (b) => {
+    plan = planBulk(pairs, b, chapterId)
+    if (!plan.add.length || !b.chapters.some((c) => c.id === chapterId)) return b
+    const entries: VocabEntry[] = plan.add.map((p) => ({ id: newId(), en: p.en, he: p.he }))
+    return editChapter(b, chapterId, (c) => ({ ...c, entries: [...c.entries, ...entries] }))
+  })
+  return plan
 }
 
 export async function editEntry(repos: Repos, chapterId: string, entryId: string, en: string, he: string): Promise<boolean> {

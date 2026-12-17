@@ -55,6 +55,7 @@ Each item is one card. FSRS decides *when* it comes back; the item's **level** d
 - One card at a time: tap it (or `Space`) to see the translation, then **Knew it** (`2`) or **Didn't know** (`1`).
 - Round 1 shows every card. Each next round opens by itself with only the cards you marked *Didn't know* in the round before; a card you knew is out. It ends when a whole round is known.
 - Progress is saved on every answer, per chapter and per direction: leave, refresh or close the app and continue from the same card, even in a repeat round. Choosing a practice you left open asks: continue or start over.
+- **Bulk import** (next to *Add word*): paste a whole list, one card per line, `English - Hebrew` (a dash with a space on each side, so `self-confidence` stays whole; blank lines are ignored). Before saving it shows how many cards will be added and skips pairs that already exist in this chapter, in any other chapter, or appear twice in the list. Lines in the wrong format are listed by number and nothing is saved until you fix them; your text stays in the box.
 - Chapters and words sync between devices and are in backups; where you stopped stays on the device (and is in backups).
 
 ### Keys
