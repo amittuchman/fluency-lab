@@ -14,7 +14,7 @@ export interface KeyValue {
 
 /** Local tables that sync to the cloud. `meta` syncs only the keys in SYNCED_META. */
 export type SyncTable = 'notes' | 'cards' | 'reviewLogs' | 'packages' | 'quizzes' | 'settings' | 'meta'
-export const SYNCED_META = new Set(['cheatSheets'])
+export const SYNCED_META = new Set(['cheatSheets', 'vocabBook'])
 /** Meta keys holding per-user sync state; never exported, never cleared by a backup restore. */
 export const SYNC_STATE_PREFIX = 'sync:'
 /** Device-only meta: sync state and automatic safety backups. Not in backup files, kept by a restore. */

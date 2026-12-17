@@ -249,3 +249,10 @@ Non-obvious choices, newest last. Each entry: what, and why.
     cleared) and can be downloaded from Settings → Backup.
 91. **Unlock thresholds hidden in Settings** (the chain they controlled no longer exists); the stored value is
     kept untouched. Daily limits, retention and session settings are unchanged.
+
+## Vocabulary flashcards
+
+92. **Separate from the scheduled items.** Chapters and words are their own thing (no FSRS, no levels, no cards table): a Quizlet-style round practice. Nothing existing was changed.
+93. **Storage: two `meta` records, no schema change.** `vocabBook` (chapters with their words) is a synced meta key like the cheat-sheets, so it is in backups and syncs with the existing engine; `vocabProgress` (where each practice stopped, per chapter + direction) is local to the device but in backups. Trade-off: the book syncs as one value, so two devices editing words at the very same time keep the later write (a single user is unlikely to do that).
+94. **Progress is saved on every answer** and the screen reads it back from storage, so a refresh or closed app resumes at the same round and card (answer hidden again). Words deleted since are dropped from the rounds (position stays on the same card); words added later join the next new practice.
+95. **No shuffling and no daily limits**: cards come in the chapter's order, as a repeat round keeps the order of the misses.
