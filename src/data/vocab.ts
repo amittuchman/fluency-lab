@@ -85,7 +85,8 @@ export async function addEntry(
 export async function addEntries(repos: Repos, chapterId: string, pairs: readonly BulkPair[]): Promise<BulkPlan> {
   let plan: BulkPlan = { add: [], inChapter: [], inOtherChapter: [], repeated: [] }
   await updateBook(repos, (b) => {
-    plan = planBulk(pairs, b, chapterId)
+    // Only complete pairs are saved (a pair with a side missing could only come from an unfixed unclear segment).
+    plan = planBulk(pairs.filter((p) => cleanPair(p.en, p.he)), b, chapterId)
     if (!plan.add.length || !b.chapters.some((c) => c.id === chapterId)) return b
     const entries: VocabEntry[] = plan.add.map((p) => ({ id: newId(), en: p.en, he: p.he }))
     return editChapter(b, chapterId, (c) => ({ ...c, entries: [...c.entries, ...entries] }))
