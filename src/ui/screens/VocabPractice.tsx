@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router'
 import { repos } from '../../data'
 import { getBook, getProgress, markAndSave, startPractice } from '../../data/vocab'
 import { DIRECTION_LABELS, DIRECTIONS, position, progressKey, reconcileRun, sides } from '../../domain/vocabBook'
+import { SpeakerButton } from '../components/SpeakerButton'
 import { Button, Empty, Kbd } from '../components/ui'
-import { useRepoQuery } from '../hooks'
+import { useRepoQuery, useSayAloud } from '../hooks'
 
 /**
  * One flashcard at a time: tap to see the answer, then "Knew it" or "Didn't know". The position is read from
@@ -21,6 +22,12 @@ export function VocabPractice() {
   const saved = data && direction ? data.progress[progressKey(id, direction)] : undefined
   const run = chapter && saved ? reconcileRun(saved, chapter) : undefined
   const entry = chapter && run && !run.done ? chapter.entries.find((e) => e.id === run.cards[run.index]) : undefined
+
+  // The English side is the one to pronounce. In Hebrew → English it is only known after the card is flipped,
+  // so the speaker never gives the answer away.
+  const english = entry?.en ?? ''
+  const englishShown = !!entry && (direction === 'en-he' || flipped)
+  const { available: canSay, say } = useSayAloud(english)
 
   const mark = useCallback(
     async (knew: boolean) => {
@@ -39,7 +46,10 @@ export function VocabPractice() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !entry) return
-      if (!flipped && (e.key === ' ' || e.key === 'Enter')) {
+      if (e.key.toLowerCase() === 'r' && englishShown && canSay) {
+        e.preventDefault()
+        say()
+      } else if (!flipped && (e.key === ' ' || e.key === 'Enter')) {
         e.preventDefault()
         setFlipped(true)
       } else if (flipped && (e.key === '1' || e.key === '2')) {
@@ -49,7 +59,7 @@ export function VocabPractice() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [entry, flipped, mark])
+  }, [entry, flipped, mark, englishShown, canSay, say])
 
   if (!data) return <p className="muted">Loading…</p>
   if (!direction || !chapter)
@@ -140,6 +150,11 @@ export function VocabPractice() {
         <div className="h-full bg-sky-500 transition-all" style={{ width: `${((pos.card - 1) / pos.of) * 100}%` }} />
       </div>
 
+      {/* A fixed-height row, so the card does not jump when the speaker appears after the flip. */}
+      <div className={`mb-2 flex h-11 items-center justify-end gap-2 ${englishShown ? '' : 'invisible'}`}>
+        {canSay && <span className="muted hidden text-xs sm:inline"><Kbd>R</Kbd></span>}
+        {englishShown && <SpeakerButton text={entry.en} />}
+      </div>
       <button
         type="button"
         onClick={() => setFlipped(true)}
