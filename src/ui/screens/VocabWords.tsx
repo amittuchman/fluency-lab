@@ -4,6 +4,7 @@ import { repos } from '../../data'
 import { addEntry, deleteEntry, editEntry, getBook } from '../../data/vocab'
 import type { VocabEntry } from '../../domain/vocabBook'
 import { Button, Confirm, Empty, PageHeader } from '../components/ui'
+import { VocabBulkImport } from '../components/VocabBulkImport'
 import { useRepoQuery } from '../hooks'
 
 /** The words of one chapter: add, edit and delete English ↔ Hebrew pairs by hand. */
@@ -14,6 +15,8 @@ export function VocabWords() {
   const [he, setHe] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<VocabEntry | null>(null)
+  const [bulk, setBulk] = useState(false)
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null)
   const enRef = useRef<HTMLInputElement>(null)
 
   if (!book) return <p className="muted">Loading…</p>
@@ -30,13 +33,16 @@ export function VocabWords() {
   const add = async () => {
     const [english, hebrew] = [en, he]
     if (!english.trim() || !hebrew.trim()) return
+    setNotice(null)
     // Clear first, so what is typed straight after Enter starts a new word instead of joining this one.
     setEn('')
     setHe('')
     enRef.current?.focus()
-    if (!(await addEntry(repos, chapter.id, english, hebrew))) {
+    const saved = await addEntry(repos, chapter.id, english, hebrew)
+    if (saved.result !== 'added') {
       setEn(english)
       setHe(hebrew)
+      if (saved.result === 'duplicate') setNotice({ tone: 'warn', text: `This pair is already in “${saved.chapterName}”, so it was not added again.` })
     }
   }
 
@@ -76,12 +82,32 @@ export function VocabWords() {
             <input className="input he" dir="rtl" lang="he" value={he} onChange={(e) => setHe(e.target.value)} />
           </label>
         </div>
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2">
+          <Button onClick={() => setBulk((open) => !open)} aria-expanded={bulk}>
+            Bulk import
+          </Button>
           <Button variant="primary" type="submit" disabled={!en.trim() || !he.trim()}>
             Add word
           </Button>
         </div>
       </form>
+
+      {notice && (
+        <p className={`mb-4 text-sm ${notice.tone === 'warn' ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`} role="status">
+          {notice.text}
+        </p>
+      )}
+      {bulk && (
+        <VocabBulkImport
+          book={book}
+          chapterId={chapter.id}
+          onClose={() => setBulk(false)}
+          onDone={(added) => {
+            setBulk(false)
+            setNotice({ tone: 'ok', text: `Imported ${added} ${added === 1 ? 'card' : 'cards'}.` })
+          }}
+        />
+      )}
 
       {chapter.entries.length === 0 ? (
         <Empty title="No words in this chapter yet.">Add the first pair above.</Empty>

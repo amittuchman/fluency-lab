@@ -7,7 +7,8 @@ import { parseImport } from '../domain/parser'
 import { emptyFsrs } from '../domain/scheduler'
 import { isActiveCard, newCard } from '../domain/templates'
 import type { Card, Note, NoteContent } from '../domain/types'
-import { addEntry, createChapter, getBook, getProgress, markAndSave, startPractice } from '../data/vocab'
+import { addEntries, addEntry, createChapter, getBook, getProgress, markAndSave, startPractice } from '../data/vocab'
+import { parseBulk } from '../domain/vocabBook'
 import { SyncEngine } from './engine'
 import { addUser, asUser, createTestDatabase } from './testing/pgSupabase'
 import { PgRemote } from './testing/pgRemote'
@@ -440,6 +441,20 @@ describe('sync between two devices', () => {
     await b.engine.sync()
     await a.engine.sync()
     expect((await getBook(a.repos)).chapters[0]!.entries.map((e) => e.en)).toEqual(['give up', 'trade-off', 'reluctant'])
+  })
+
+  it('a bulk import syncs to the other device, and the same list imported there adds nothing', async () => {
+    const a = await device()
+    const b = await device()
+    const id = (await createChapter(a.repos, 'Phrasal verbs'))!
+    const { pairs } = parseBulk('figure out - להבין\nrun into - להיתקל\nself-confidence - ביטחון עצמי')
+    expect((await addEntries(a.repos, id, pairs)).add).toHaveLength(3)
+    await a.engine.sync()
+    await b.engine.sync()
+    expect((await getBook(b.repos)).chapters[0]!.entries.map((e) => e.en)).toEqual(['figure out', 'run into', 'self-confidence'])
+    const again = await addEntries(b.repos, id, pairs)
+    expect(again.add).toEqual([])
+    expect(again.inChapter).toHaveLength(3)
   })
 
   it("accounts are isolated: another user's device sees none of it", async () => {

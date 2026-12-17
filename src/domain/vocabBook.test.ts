@@ -1,4 +1,4 @@
-import { cleanPair, isOpen, markCard, position, progressKey, reconcileRun, sides, startRun, type Run, type VocabEntry } from './vocabBook'
+import { cleanPair, findPair, isOpen, markCard, parseBulk, planBulk, position, progressKey, reconcileRun, sides, startRun, type Run, type VocabEntry } from './vocabBook'
 
 const entries = (n: number): VocabEntry[] => Array.from({ length: n }, (_, i) => ({ id: `w${i + 1}`, en: `word ${i + 1}`, he: `מילה ${i + 1}` }))
 const chapter = (n: number) => ({ entries: entries(n) })
@@ -108,5 +108,75 @@ describe('helpers', () => {
     expect(cleanPair('  give   up ', ' לוותר ')).toEqual({ en: 'give up', he: 'לוותר' })
     expect(cleanPair('give up', '  ')).toBeNull()
     expect(cleanPair('', 'לוותר')).toBeNull()
+  })
+})
+
+describe('bulk import: reading a pasted list', () => {
+  it('reads "English - Hebrew" lines; the dash needs a space on both sides so self-confidence stays whole', () => {
+    const { pairs, invalid } = parseBulk(`figure out - להבין או למצוא פתרון
+run into - להיתקל במקרה
+self-confidence - ביטחון עצמי`)
+    expect(invalid).toEqual([])
+    expect(pairs).toEqual([
+      { line: 1, en: 'figure out', he: 'להבין או למצוא פתרון' },
+      { line: 2, en: 'run into', he: 'להיתקל במקרה' },
+      { line: 3, en: 'self-confidence', he: 'ביטחון עצמי' },
+    ])
+  })
+
+  it('ignores blank lines but keeps their numbers, so a reported line is the line you see', () => {
+    const { pairs, invalid } = parseBulk('give up - לוותר\n\n   \nno separator here\nwell-known - ידוע\nbroken -\n- רק עברית\r\nlast - אחרון')
+    expect(pairs.map((p) => [p.line, p.en])).toEqual([[1, 'give up'], [5, 'well-known'], [8, 'last']])
+    expect(invalid).toEqual([4, 6, 7])
+  })
+
+  it('splits at the first spaced dash; extra spaces are tidied', () => {
+    expect(parseBulk('  take   off  -  להמריא - או להסיר ').pairs).toEqual([{ line: 1, en: 'take off', he: 'להמריא - או להסיר' }])
+  })
+
+  it('accepts the en/em dash phone keyboards produce, and a leading bullet', () => {
+    expect(parseBulk('give up – לוותר\n* run into — להיתקל\n• keep on - להמשיך').pairs.map((p) => p.en)).toEqual(['give up', 'run into', 'keep on'])
+  })
+
+  it('a hyphen without spaces is not a separator', () => {
+    expect(parseBulk('self-confidence').invalid).toEqual([1])
+    expect(parseBulk('self-confidence-ביטחון').invalid).toEqual([1])
+  })
+})
+
+describe('bulk import: duplicates', () => {
+  const book = {
+    chapters: [
+      { id: 'a', name: 'A', createdAt: 0, entries: [{ id: 'a1', en: 'give up', he: 'לוותר' }] },
+      { id: 'b', name: 'B', createdAt: 0, entries: [{ id: 'b1', en: 'Run Into', he: 'להיתקל' }] },
+    ],
+  }
+  const list = (text: string) => parseBulk(text).pairs
+
+  it('skips pairs already in this chapter, in another chapter, and repeated in the list', () => {
+    const plan = planBulk(
+      list(`give up - לוותר
+run into - להיתקל
+keep on - להמשיך
+keep on - להמשיך
+KEEP ON  -  להמשיך
+look up - לחפש`),
+      book,
+      'a',
+    )
+    expect(plan.add.map((p) => p.en)).toEqual(['keep on', 'look up'])
+    expect(plan.inChapter.map((p) => p.line)).toEqual([1])
+    expect(plan.inOtherChapter.map((p) => p.line)).toEqual([2]) // "Run Into" in chapter B, case ignored
+    expect(plan.repeated.map((p) => p.line)).toEqual([4, 5])
+  })
+
+  it('the same English with a different Hebrew is a different pair', () => {
+    const plan = planBulk(list('give up - להפסיק'), book, 'a')
+    expect(plan.add).toHaveLength(1)
+  })
+
+  it('finds a pair wherever it lives', () => {
+    expect(findPair(book, 'RUN INTO', 'להיתקל')?.chapter.name).toBe('B')
+    expect(findPair(book, 'run into', 'אחר')).toBeUndefined()
   })
 })
