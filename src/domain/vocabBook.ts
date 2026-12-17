@@ -106,30 +106,100 @@ export function cleanPair(en: string, he: string): { en: string; he: string } | 
 
 // ---------------- bulk import ----------------
 
+/** A boundary the parser had to guess: what was unclear, and the stretch of text it looked at. */
+export interface Unclear {
+  reason: string
+  raw: string
+}
+
 /** A pair from a pasted list, with the line it came from (1-based, counting blank lines). */
 export interface BulkPair {
   line: number
   en: string
   he: string
+  /** Set when the split between this pair and its neighbour is a guess: to be checked before importing. */
+  unclear?: Unclear
+}
+
+const HEBREW = /[\u0590-\u05ff]/
+const LATIN = /[A-Za-z]/
+/** Invisible direction marks that Hebrew text and phone keyboards slip into pasted text. */
+const BIDI_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+/**
+ * The separator is a dash with a space on each side (so "self-confidence" and "רב-תחומי" stay whole), as its own
+ * word. A hyphen, en dash or em dash works: phone keyboards often turn " - " into " – ".
+ */
+const isDash = (token: string) => token === '-' || token === '–' || token === '—'
+
+type Draft = Pick<BulkPair, 'en' | 'he' | 'unclear'>
+
+/**
+ * Split one line into pairs. One dash: "English - Hebrew", as before. Several dashes: a list written on one line
+ * ("A - אא B - בב"); each Hebrew→English switch between two dashes starts the next pair. Anything that cannot be
+ * told apart for sure (English letters inside a translation, nothing between two dashes, …) is marked unclear.
+ * Null: the line is not in the format.
+ */
+function parseLineWords(tokens: string[]): Draft[] | null {
+  const dashes = tokens.flatMap((t, i) => (isDash(t) ? [i] : []))
+  if (dashes.length === 0) return null
+  const first = tokens.slice(0, dashes[0])
+  const last = tokens.slice(dashes[dashes.length - 1]! + 1)
+  if (!first.length || !last.length) return null
+  const one = (en: string[], he: string[]): Draft[] => [{ en: en.join(' '), he: he.join(' ') }]
+  if (dashes.length === 1) return one(first, last)
+
+  const gaps = dashes.slice(0, -1).map((d, i) => tokens.slice(d + 1, dashes[i + 1]))
+  // No English letters between any two dashes: it is one pair whose translation contains dashes.
+  if (gaps.every((g) => !g.some((t) => LATIN.test(t)))) return one(first, tokens.slice(dashes[0]! + 1))
+
+  const english: string[][] = [first]
+  const hebrew: string[][] = []
+  const unclear: Array<Unclear | undefined> = Array(dashes.length).fill(undefined)
+  const flag = (i: number, reason: string, raw: string) => {
+    unclear[i] = unclear[i + 1] = { reason, raw }
+  }
+  gaps.forEach((gap, i) => {
+    const raw = gap.join(' ')
+    const lastHebrew = gap.reduce((at, t, k) => (HEBREW.test(t) ? k : at), -1)
+    if (lastHebrew === -1) {
+      // No Hebrew at all between two dashes: nothing to tell the translation from the next phrase.
+      hebrew.push(gap.slice(0, 1))
+      english.push(gap.slice(1))
+      return flag(i, 'There is no Hebrew between these two dashes.', raw)
+    }
+    const rest = gap.slice(lastHebrew + 1)
+    const firstLatin = rest.findIndex((t) => LATIN.test(t))
+    // Words without letters right after the translation (a number, a "!") are kept with it: a stray "2" or "?"
+    // belongs to the translation far more often than it starts the next English phrase.
+    const stuck = firstLatin === -1 ? rest.length : firstLatin
+    hebrew.push(gap.slice(0, lastHebrew + 1 + stuck))
+    english.push(rest.slice(stuck))
+    if (firstLatin === -1) flag(i, 'No English phrase follows this translation.', raw)
+    else if (rest.slice(0, stuck).some((t) => /\p{N}/u.test(t))) flag(i, 'There is a number between the translation and the next English phrase: it was kept with the translation.', raw)
+    else if (gap.slice(0, lastHebrew).some((t) => LATIN.test(t))) flag(i, 'The translation has English letters in it, so the start of the next phrase is a guess.', raw)
+  })
+  hebrew.push(last)
+  if (first.some((t) => HEBREW.test(t))) unclear[0] ??= { reason: 'Hebrew text before the first dash.', raw: first.join(' ') }
+  if (!last.some((t) => HEBREW.test(t))) unclear[dashes.length - 1] ??= { reason: 'No Hebrew after the last dash.', raw: last.join(' ') }
+  return english.map((en, i) => ({ en: en.join(' '), he: hebrew[i]!.join(' '), ...(unclear[i] ? { unclear: unclear[i] } : {}) }))
 }
 
 /**
- * The separator is a dash with a space on each side, so "self-confidence" stays whole. A hyphen, en dash or
- * em dash (phone keyboards often turn " - " into " – ") works; the first one on the line splits it.
+ * Read a pasted list: "English - Hebrew" pairs, one per line or several in one long line (the Hebrew→English
+ * switch marks where the next pair starts). Blank lines are ignored; lines in the wrong format are reported by
+ * number (counting blank lines). Pairs whose boundary is a guess carry `unclear`.
  */
-const SEPARATOR = /\s[-–—]\s/
-
-/** Read a pasted list: one pair per line, "English - Hebrew". Blank lines are ignored; bad lines are reported by number. */
 export function parseBulk(text: string): { pairs: BulkPair[]; invalid: number[] } {
   const pairs: BulkPair[] = []
   const invalid: number[] = []
   text.split(/\r\n|\r|\n/).forEach((raw, i) => {
     // A list copied from a bulleted note starts with "* " or "• ".
-    const line = raw.replace(/^\s*[*•]\s+/, '').trim()
+    const line = raw.replace(BIDI_MARKS, '').replace(/^\s*[*•]\s+/, '').trim()
     if (!line) return
-    const m = SEPARATOR.exec(line)
-    const pair = m ? cleanPair(line.slice(0, m.index), line.slice(m.index + m[0].length)) : null
-    if (pair) pairs.push({ line: i + 1, ...pair })
+    const drafts = parseLineWords(line.split(/\s+/))
+    const clean = drafts?.map((d) => ({ ...d, en: d.en.trim(), he: d.he.trim() }))
+    // A pair with a side missing is only allowed when it is marked unclear (so it can be fixed).
+    if (clean && clean.length && clean.every((d) => d.unclear || (d.en && d.he))) clean.forEach((d) => pairs.push({ line: i + 1, ...d }))
     else invalid.push(i + 1)
   })
   return { pairs, invalid }

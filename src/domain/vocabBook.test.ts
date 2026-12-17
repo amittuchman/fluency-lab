@@ -180,3 +180,109 @@ look up - לחפש`),
     expect(findPair(book, 'run into', 'אחר')).toBeUndefined()
   })
 })
+
+describe('bulk import: a whole list in one line', () => {
+  const pairsOf = (text: string) => parseBulk(text).pairs.map((p) => [p.en, p.he])
+
+  it('finds 3 cards in your example', () => {
+    const { pairs, invalid } = parseBulk('Ambition - שאפתנות Self-discipline - משמעת עצמית Self-disciplined - בעל משמעת עצמית')
+    expect(invalid).toEqual([])
+    expect(pairs.map((p) => [p.en, p.he])).toEqual([
+      ['Ambition', 'שאפתנות'],
+      ['Self-discipline', 'משמעת עצמית'],
+      ['Self-disciplined', 'בעל משמעת עצמית'],
+    ])
+    expect(pairs.every((p) => !p.unclear && p.line === 1)).toBe(true)
+  })
+
+  it('the switch from Hebrew to English starts the next pair, so multi-word phrases on both sides stay together', () => {
+    expect(pairsOf('figure out - להבין או למצוא פתרון run into - להיתקל במקרה self-confidence - ביטחון עצמי')).toEqual([
+      ['figure out', 'להבין או למצוא פתרון'],
+      ['run into', 'להיתקל במקרה'],
+      ['self-confidence', 'ביטחון עצמי'],
+    ])
+  })
+
+  it('keeps hyphens inside words, in English and in Hebrew', () => {
+    expect(pairsOf('Interdisciplinary - רב-תחומי Well-known - ידוע Up-to-date - מעודכן')).toEqual([
+      ['Interdisciplinary', 'רב-תחומי'],
+      ['Well-known', 'ידוע'],
+      ['Up-to-date', 'מעודכן'],
+    ])
+  })
+
+  it('accepts en/em dashes, invisible direction marks and extra spaces, as a phone paste may have them', () => {
+    expect(pairsOf('Ambition – ‏שאפתנות‏   Self-discipline  —  משמעת עצמית')).toEqual([
+      ['Ambition', 'שאפתנות'],
+      ['Self-discipline', 'משמעת עצמית'],
+    ])
+  })
+
+  it('a line with one pair works as before, and so do several lines; each line can be a list of its own', () => {
+    const { pairs, invalid } = parseBulk('give up - לוותר\n\nA - אא B - בב\nrun into - להיתקל\nbad line')
+    expect(pairs.map((p) => [p.line, p.en, p.he])).toEqual([
+      [1, 'give up', 'לוותר'],
+      [3, 'A', 'אא'],
+      [3, 'B', 'בב'],
+      [4, 'run into', 'להיתקל'],
+    ])
+    expect(invalid).toEqual([5])
+  })
+
+  it('a translation that contains a dash of its own is still one pair when no English follows it', () => {
+    expect(pairsOf('take off - להמריא - או להסיר')).toEqual([['take off', 'להמריא - או להסיר']])
+  })
+
+  it('a long list on one line is read in full', () => {
+    const text = Array.from({ length: 5000 }, (_, i) => `word${i} - מילה${i}`).join(' ')
+    const { pairs, invalid } = parseBulk(text)
+    expect(invalid).toEqual([])
+    expect(pairs).toHaveLength(5000)
+    expect(pairs[4999]).toMatchObject({ en: 'word4999', he: 'מילה4999' })
+  })
+})
+
+describe('bulk import: a boundary that is a guess is marked, not hidden', () => {
+  const unclearOf = (text: string) => parseBulk(text).pairs.filter((p) => p.unclear)
+
+  it('English letters inside a translation make the split a guess (both pairs next to it are marked)', () => {
+    const { pairs } = parseBulk('Word - מעבד Word מילים Next - הבא')
+    expect(pairs.map((p) => [p.en, p.he])).toEqual([
+      ['Word', 'מעבד Word מילים'],
+      ['Next', 'הבא'],
+    ])
+    expect(pairs.every((p) => p.unclear?.raw === 'מעבד Word מילים Next')).toBe(true)
+  })
+
+  it('a number between the translation and the next phrase stays with the translation, and is marked', () => {
+    const [a, b] = parseBulk('Item - פריט 2 Next - הבא').pairs
+    expect(a).toMatchObject({ en: 'Item', he: 'פריט 2' })
+    expect(b).toMatchObject({ en: 'Next', he: 'הבא' })
+    expect(a!.unclear).toBeDefined()
+    expect(b!.unclear).toBeDefined()
+  })
+
+  it('a lone punctuation mark after the translation belongs to it and is not a doubt', () => {
+    const { pairs } = parseBulk('Wow - וואו ! Next - הבא')
+    expect(pairs.map((p) => [p.en, p.he, !!p.unclear])).toEqual([
+      ['Wow', 'וואו !', false],
+      ['Next', 'הבא', false],
+    ])
+  })
+
+  it('no English after a translation, or no Hebrew between two dashes, is marked and can be fixed', () => {
+    const noEnglish = parseBulk('Alpha - אלף Beta - ב - ג Gamma - גמא').pairs
+    expect(noEnglish.map((p) => !!p.unclear)).toEqual([false, true, true, false])
+    expect(noEnglish[2]).toMatchObject({ en: '', he: 'ג' }) // empty side: it cannot be imported until fixed
+    expect(unclearOf('A - x B - y').length).toBeGreaterThan(0) // English where Hebrew should be
+  })
+
+  it('Hebrew before the first dash, or none after the last, is marked', () => {
+    expect(unclearOf('שלום Hello - היי World - עולם').length).toBeGreaterThan(0)
+    expect(unclearOf('Hello - היי World - Earth').length).toBeGreaterThan(0)
+  })
+
+  it('a clear list has nothing marked', () => {
+    expect(unclearOf('A - אא B - בב C - גג')).toEqual([])
+  })
+})
