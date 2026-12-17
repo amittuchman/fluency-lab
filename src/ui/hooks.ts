@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { createContext, useContext, useEffect, useState, type DependencyList } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type DependencyList } from 'react'
 import type { CheatSheetOverrides } from '../domain/cheatsheets'
 import { DEFAULT_SETTINGS, type Settings } from '../domain/types'
+import { speak, useVoices } from './speech'
 
 /**
  * Live query over the repositories. Currently backed by Dexie's liveQuery, which re-runs the
@@ -45,4 +46,13 @@ export function isTypingTarget(e: KeyboardEvent): boolean {
 /** Open the keyboard-shortcuts overlay (it listens for this event). */
 export function openShortcuts(): void {
   window.dispatchEvent(new Event('fl:shortcuts'))
+}
+
+/** Say `text` aloud in English with the voice and speed chosen in Settings (for a speaker button or key). */
+export function useSayAloud(text: string): { available: boolean; say: () => void } {
+  const settings = useSettings()
+  const available = useVoices().length > 0
+  // Called straight from a click or key press: iOS only plays speech that a tap started.
+  const say = useCallback(() => speak(text, { voiceURI: settings.ttsVoiceURI, rate: settings.ttsRate }), [text, settings.ttsVoiceURI, settings.ttsRate])
+  return { available, say }
 }

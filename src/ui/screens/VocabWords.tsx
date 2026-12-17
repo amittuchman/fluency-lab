@@ -4,6 +4,7 @@ import { repos } from '../../data'
 import { addEntry, deleteEntry, editEntry, getBook } from '../../data/vocab'
 import type { VocabEntry } from '../../domain/vocabBook'
 import { Button, Confirm, Empty, PageHeader } from '../components/ui'
+import { SpeakerButton } from '../components/SpeakerButton'
 import { VocabBulkImport } from '../components/VocabBulkImport'
 import { useRepoQuery } from '../hooks'
 
@@ -129,7 +130,8 @@ export function VocabWords() {
                     {entry.he}
                   </span>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex items-center gap-1">
+                  <SpeakerButton text={entry.en} small />
                   <Button size="sm" variant="ghost" onClick={() => setEditing(entry.id)} aria-label={`Edit ${entry.en}`}>
                     Edit
                   </Button>
